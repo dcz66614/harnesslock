@@ -3,6 +3,7 @@ import json
 import os
 import re
 import stat
+import sys
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -66,29 +67,37 @@ def test_seal_and_check(tmp_path):
 
 def test_discovery_scope(tmp_path):
     home, project = _roots(tmp_path)
-    user_files = {
-        "claude": [".claude/settings.json", ".claude.json", ".claude/CLAUDE.md"],
-        "codex": [".codex/config.toml", ".codex/hooks.json"],
-        "cursor": [".cursor/mcp.json", ".cursor/permissions.json"],
-        "vscode": [f".config/Code/User/{name}" for name in (
-            "settings.json", "tasks.json", "extensions.json", "mcp.json", ".mcp.json")],
-    }
-    workspace_files = {
-        "claude": [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", "CLAUDE.md"],
-        "codex": [".codex/config.toml"],
-        "cursor": [".cursor/mcp.json", ".cursor/permissions.json", ".cursor/rules/example.mdc", "AGENTS.md"],
-        "vscode": [".mcp.json", *(f".vscode/{name}" for name in (
-            "settings.json", "tasks.json", "extensions.json", "mcp.json", ".mcp.json"))],
-    }
-    expected = {
-        (tool, _write(root, name, ""))
-        for root, files in ((home, user_files), (project, workspace_files))
-        for tool, names in files.items() for name in names
-    }
-    _write(project, ".cursor/rules/nested/example.mdc", "")
-    _write(project, ".cursor/rules/ignored.txt", "")
-    _write(home, ".claude/plugins/ignored.json", "")
-    assert {(source.tool, source.path) for source in discover(home, project)} == expected
+    # VS Code user files live at a platform-specific root. The fixture used to
+    # hardcode the Linux layout (home/.config/Code/User) on every platform, so
+    # on macOS/Windows discovery looked elsewhere and the files were missed.
+    # On Windows the runner's real %APPDATA% also points outside the fixture
+    # home, so redirect it under home for the duration of this test.
+    with patch.dict(os.environ, {"APPDATA": str(home / "AppData" / "Roaming")}):
+        vscode_rel = vscode_user_root(
+            home, platform=sys.platform, env=os.environ).relative_to(home).as_posix()
+        user_files = {
+            "claude": [".claude/settings.json", ".claude.json", ".claude/CLAUDE.md"],
+            "codex": [".codex/config.toml", ".codex/hooks.json"],
+            "cursor": [".cursor/mcp.json", ".cursor/permissions.json"],
+            "vscode": [f"{vscode_rel}/{name}" for name in (
+                "settings.json", "tasks.json", "extensions.json", "mcp.json", ".mcp.json")],
+        }
+        workspace_files = {
+            "claude": [".claude/settings.json", ".claude/settings.local.json", ".mcp.json", "CLAUDE.md"],
+            "codex": [".codex/config.toml"],
+            "cursor": [".cursor/mcp.json", ".cursor/permissions.json", ".cursor/rules/example.mdc", "AGENTS.md"],
+            "vscode": [".mcp.json", *(f".vscode/{name}" for name in (
+                "settings.json", "tasks.json", "extensions.json", "mcp.json", ".mcp.json"))],
+        }
+        expected = {
+            (tool, _write(root, name, ""))
+            for root, files in ((home, user_files), (project, workspace_files))
+            for tool, names in files.items() for name in names
+        }
+        _write(project, ".cursor/rules/nested/example.mdc", "")
+        _write(project, ".cursor/rules/ignored.txt", "")
+        _write(home, ".claude/plugins/ignored.json", "")
+        assert {(source.tool, source.path) for source in discover(home, project)} == expected
 
 
 def test_vscode_user_root_linux(tmp_path):
@@ -105,6 +114,34 @@ def test_vscode_user_root_windows(tmp_path):
 def test_vscode_user_root_macos(tmp_path):
     assert (vscode_user_root(tmp_path, platform="darwin", env={})
             == tmp_path / "Library/Application Support/Code/User")
+
+
+def test_discovery_vscode_user_root_simulated_platforms(tmp_path):
+    """Discovery must find VS Code user files at the simulated platform root.
+
+    The discovery-scope, noise-matrix and perf fixtures used to write VS Code
+    user files under home/.config/Code/User on every platform, so macOS and
+    Windows CI never saw them. Simulating each platform here (discovery reads
+    sys.platform and os.environ at call time) keeps that regression visible
+    on Linux CI, where the real runners cannot be reproduced.
+    """
+    home, project = _roots(tmp_path)
+    decoy = _write(home, ".config/Code/User/settings.json", "{}")
+    cases = (
+        ("linux", {}, home / ".config/Code/User/settings.json"),
+        ("darwin", {}, home / "Library/Application Support/Code/User/settings.json"),
+        ("win32", {"APPDATA": str(tmp_path / "Roaming")},
+         tmp_path / "Roaming/Code/User/settings.json"),
+    )
+    for platform, env, expected in cases:
+        expected.parent.mkdir(parents=True, exist_ok=True)
+        expected.write_text("{}", encoding="utf-8")
+        with patch.dict(os.environ, env), patch("sys.platform", platform):
+            found = {source.path for source in discover(home, project)
+                     if source.tool == "vscode"}
+        assert found == {expected}, platform
+        if platform != "linux":
+            assert decoy not in found, platform
 
 
 def test_linux_vscode_user_config_keeps_existing_path_and_id(tmp_path):

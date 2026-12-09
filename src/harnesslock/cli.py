@@ -142,7 +142,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"{action} {entry_id} ({note})")
             failed_files = {failure["file"]: failure["reason"] for failure in result["failed"]}
             for path, reason in failed_files.items():
-                print(f"harnesslock restore: {path}: {reason}", file=sys.stderr)
+                # File identifiers are POSIX everywhere else (lockfile, JSON
+                # findings); rendering the native Path here printed backslashes
+                # on Windows, so ".codex/config.toml" never matched.
+                print(f"harnesslock restore: {path.as_posix()}: {reason}", file=sys.stderr)
             if result["nothing_to_restore"]:
                 print("Nothing to restore")
             summary_stream = sys.stderr if failed_files and not result["restored"] else sys.stdout

@@ -97,7 +97,10 @@ def test_check_detects_injected_arg_credential_without_storing_it(tmp_path):
     code, out, err = cli("check", "--json")
     assert code == 1 and not err
     finding, = json.loads(out)
-    assert finding["file"] == str(config) and finding["severity"] == "HIGH"
+    # Finding file identifiers are defined as POSIX paths (lockfile entries
+    # and findings both use as_posix()); str(Path) is native, so on Windows
+    # it renders backslashes and can never equal the finding.
+    assert finding["file"] == config.as_posix() and finding["severity"] == "HIGH"
     _assert_no_drift_token(store)
 
 

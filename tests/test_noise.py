@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from harnesslock.canonical import sha256_hex
+from harnesslock.discovery import vscode_user_root
 from harnesslock.parsers import claude, codex, cursor, vscode
 
 
@@ -118,7 +119,13 @@ def test_jsonc_noise_matrix(tmp_path):
                      '{"autoRun":false,"mcpAllowlist":["demo"]}', (cursor,), comments=True)
         for scope in ("home", "project")
     ]
-    for base in ("home/.config/Code/User", "project/.vscode"):
+    # The CLI subprocess runs with a controlled env (no APPDATA), so the VS
+    # Code user root is the platform fallback: ~/.config/Code/User on Linux,
+    # ~/Library/Application Support/Code/User on macOS, and
+    # home/AppData/Roaming/Code/User on Windows. Writing the samples at the
+    # Linux layout on every platform meant macOS/Windows seal never saw them.
+    vscode_base = vscode_user_root(Path("home"), platform=sys.platform, env={}).as_posix()
+    for base in (vscode_base, "project/.vscode"):
         for name, source in (
             ("settings.json", '{"chat.mcp.enabled":true,"task.allowAutomaticTasks":"off"}'),
             ("tasks.json", tasks),

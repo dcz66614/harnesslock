@@ -296,7 +296,12 @@ def test_restore_missing_snapshot_preserves_quarantine(tmp_path):
     store = home / ".harnesslock"
     entry = next(entry for entry in lockfile.load(store / "harness.lock.json")
                  if entry["slice"] == "AGENTS.md")
-    (store / entry["snapshot"]).unlink()
+    snapshot = store / entry["snapshot"]
+    # Snapshots are sealed read-only (0o444). POSIX unlink ignores the file
+    # mode, but on Windows deleting a read-only file raises WinError 5, so
+    # clear the flag first; the test simulates a missing snapshot either way.
+    snapshot.chmod(0o600)
+    snapshot.unlink()
 
     target = home / "AGENTS.md"
     code, out, err = _cli(home, "restore", "--file", str(target))

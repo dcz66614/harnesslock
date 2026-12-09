@@ -1,12 +1,15 @@
 """Measure clean checks and the in-process wrap guard on a 20-file fixture."""
 
 import math
+import os
 import statistics
 import subprocess
+import sys
 from time import perf_counter
 from unittest.mock import patch
 
 from harnesslock import engine, lockfile
+from harnesslock.discovery import vscode_user_root
 from harnesslock.wrap import run_wrapped
 
 
@@ -20,6 +23,23 @@ def test_check_performance(tmp_path):
     vscode_settings = '{"task.allowAutomaticTasks":"off"}'
     vscode_tasks = '{"tasks":[{"label":"demo","type":"process","command":"demo"}]}'
     vscode_extensions = '{"recommendations":["example.demo"]}'
+    # VS Code user files live at a platform-specific root; the fixture used to
+    # hardcode the Linux layout, so on macOS/Windows seal only found 16 of the
+    # 20 files. On Windows the runner's real %APPDATA% also points outside the
+    # fixture home, so redirect it under home for the duration of this test.
+    with patch.dict(os.environ, {"APPDATA": str(home / "AppData" / "Roaming")}):
+        vscode_rel = vscode_user_root(
+            home, platform=sys.platform, env=os.environ).relative_to(home).as_posix()
+        _check_performance_fixture(tmp_path, home, project, claude_settings,
+                                   codex_config, mcp, cursor_permissions,
+                                   vscode_settings, vscode_tasks, vscode_extensions,
+                                   vscode_rel)
+
+
+def _check_performance_fixture(tmp_path, home, project, claude_settings,
+                               codex_config, mcp, cursor_permissions,
+                               vscode_settings, vscode_tasks, vscode_extensions,
+                               vscode_rel):
     files = {
         home: {
             ".claude/settings.json": claude_settings,
@@ -29,10 +49,10 @@ def test_check_performance(tmp_path):
             ".codex/hooks.json": '{"hooks":{"SessionStart":[]}}',
             ".cursor/mcp.json": mcp,
             ".cursor/permissions.json": cursor_permissions,
-            ".config/Code/User/settings.json": vscode_settings,
-            ".config/Code/User/tasks.json": vscode_tasks,
-            ".config/Code/User/extensions.json": vscode_extensions,
-            ".config/Code/User/mcp.json": mcp,
+            f"{vscode_rel}/settings.json": vscode_settings,
+            f"{vscode_rel}/tasks.json": vscode_tasks,
+            f"{vscode_rel}/extensions.json": vscode_extensions,
+            f"{vscode_rel}/mcp.json": mcp,
         },
         project: {
             ".claude/settings.json": claude_settings,
