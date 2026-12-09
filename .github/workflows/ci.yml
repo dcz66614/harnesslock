@@ -1,0 +1,45 @@
+name: CI
+
+"on": [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install harnesslock and test extras
+        shell: bash
+        run: |
+          if ! python -m pip install -e ".[test]"; then
+            python -m pip install -e .
+          fi
+      # Allow 10 minutes for the noise matrix's subprocess-per-sample CLI verification.
+      - name: Run pytest
+        id: pytest
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          if python -c 'from importlib.util import find_spec; raise SystemExit(find_spec("pytest") is None)'; then
+            pytest -q
+          else
+            echo 'unavailable=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run offline test fallback
+        if: steps.pytest.outputs.unavailable == 'true'
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            python run_tests.py
+          else
+            python3 run_tests.py
+          fi
+      - run: python -m harnesslock check --help
