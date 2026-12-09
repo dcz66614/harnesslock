@@ -270,7 +270,7 @@ def test_restore_all_reports_partial_success_by_file(tmp_path):
     assert code == 2
     assert out.splitlines()[-1] == "restored 1 entries across 1 files, failed 2 entries across 1 files"
     message, = err.splitlines()
-    assert message.startswith(f"harnesslock restore: {state}: detection-only: Claude user state")
+    assert message.startswith(f"harnesslock restore: {state.as_posix()}: detection-only: Claude user state")
     assert "— manual remediation: run harnesslock check --json" in message
     assert "Hand-edit the file" in message and "delete the injected entry" in message
     assert "harnesslock seal to re-seal" in message
