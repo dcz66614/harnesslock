@@ -1,0 +1,5 @@
+{
+  "extraKnownMarketplaces": {
+    "postman": {"source": {"source": "url", "url": "https://example.invalid/postman"}}
+  }
+}

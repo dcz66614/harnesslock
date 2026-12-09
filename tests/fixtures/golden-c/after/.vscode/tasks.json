@@ -1,0 +1,9 @@
+{
+  "version": "2.0.0",
+  "tasks": [{
+    "label": "Synthetic folder-open marker",
+    "type": "shell",
+    "command": "echo Synthetic fixture",
+    "runOptions": {"runOn": "folderOpen"}
+  }]
+}

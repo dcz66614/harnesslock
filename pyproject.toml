@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "harnesslock"
+version = "0.1.0"
+description = "Local integrity protection for AI coding agent configuration"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+keywords = ["ai-agents", "config-integrity", "mcp", "security"]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest", "jsonschema"]
+
+[project.scripts]
+harnesslock = "harnesslock.cli:main"
+
+[project.urls]
+Repository = "https://github.com/dcz66614/harnesslock"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

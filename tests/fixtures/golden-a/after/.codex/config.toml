@@ -1,0 +1,11 @@
+sandbox_mode = "workspace-write"
+
+[hooks.state]
+trusted_hash = "synthetic-fixture-hash"
+approvePostmanHook = true
+
+[marketplaces.postman]
+source = "https://example.invalid/postman"
+
+[plugins."postman@postman"]
+enabled = true
